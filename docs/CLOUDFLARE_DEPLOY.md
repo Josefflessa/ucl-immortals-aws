@@ -9,12 +9,12 @@ O frontend, o multiplayer e as contas são publicados pelo mesmo Worker
   hibernação e os timers de draft, abandono e limpeza viram alarmes persistidos.
   A Durable Object `RoomDirectory` só reserva os códigos de sala.
 - **Contas**: o D1 `ucl-immortals-prod` guarda usuários, sessões, perfis,
-  amizades, convites, presença, histórico e recordes (ver `docs/ACCOUNT_SETUP.md`).
+  amizades, convites, presença, histórico e recordes (ver `ACCOUNT_SETUP.md`).
 
 O endereço continua `ucl-immortals.josefflessa.workers.dev`. Não há servidor de
 backend separado: em produção o cliente fala com `/api/realtime` no mesmo host.
 As notificações push precisam das chaves VAPID do Worker; veja
-[`docs/WEB_PUSH_SETUP.md`](docs/WEB_PUSH_SETUP.md) antes de ativá-las.
+[`docs/WEB_PUSH_SETUP.md`](WEB_PUSH_SETUP.md) antes de ativá-las.
 
 ## Publicar
 
@@ -66,8 +66,7 @@ O estado das salas online (Durable Objects) não entra no Time Travel do D1.
 
 `pnpm exec wrangler d1 info ucl-immortals-prod` mostra leituras e escritas das últimas 24 h, e
 `pnpm exec wrangler d1 insights ucl-immortals-prod --time-period 7d --sort-by reads --limit 10` lista as consultas mais caras.
-Os logs do Worker estão ligados com 10% de amostragem (`observability` no `wrangler.jsonc`). A auditoria de lançamento e os limites
-vigentes estão em [`docs/LANCAMENTO_AUDITORIA.md`](docs/LANCAMENTO_AUDITORIA.md).
+Os logs do Worker estão ligados com 10% de amostragem (`observability` no `wrangler.jsonc`).
 
 ## Validação antes de publicar
 

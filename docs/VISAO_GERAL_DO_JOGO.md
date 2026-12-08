@@ -1,6 +1,6 @@
 # UCL Immortals — Visão geral do jogo
 
-> Visão técnica e de design (estado conferido em 2026-10-29). Para localização por domínio e pontos de integração, consulte [o mapa do projeto](agent/PROJECT_MAP.md).
+> Visão técnica do jogo original.
 
 ## 1. O que é
 
@@ -104,7 +104,6 @@ Rotas em `server/account-api.ts`:
 
 - Testes Vitest ao lado dos módulos (`*.test.ts`) — motor (golden snapshot), balanço de cartões/lesões, formatos, missões, álbum, runtime do servidor, reconexão de mata-mata.
 - `pnpm check` (tsc), `pnpm catalog` (dedup do catálogo de jogadores), `pnpm dev:all` (Vite + Worker local), deploy único via `wrangler deploy`.
-- Docs de design em `docs/design/features/` e specs em `docs/superpowers/specs/`.
 
 ## 10. Pontos de atenção
 

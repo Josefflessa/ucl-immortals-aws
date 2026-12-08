@@ -54,15 +54,6 @@ Depois de alterar o Worker ou as migrações, publique novamente:
 pnpm deploy:cloudflare
 ```
 
-### Conta fixa para teste local
-
-Use esta conta apenas com a versão local em `http://localhost:3000`:
-
-- Usuário: `codex_conta_teste`
-- Senha: `Codex-UCL-Local-2026!`
-
-Ela já está criada no D1 local atual e o jogo foi aberto com essa sessão. O cadastro fica somente no D1 local, separado da produção; em uma instalação limpa, crie a conta pela tela de cadastro usando esses mesmos dados. Não use essas credenciais em produção.
-
 ## Segurança operacional
 
 O modo convidado permanece disponível mesmo sem conta.

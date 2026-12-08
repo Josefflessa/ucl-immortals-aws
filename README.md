@@ -4,6 +4,8 @@ Segunda implantação do jogo UCL Immortals, independente da versão na Cloudfla
 
 Equipe: José Ferreira Lessa (553886), Matheus Rocha Gomes da Silva (553496) e Francisco Vinicius Castro Silveira (553889), Engenharia de Computação, turma 01A. Disciplina: Desenvolvimento de Aplicações Distribuídas 2026.2, prof. Flávio Sousa.
 
+Documentação completa em [docs/aws/DOCUMENTACAO.md](docs/aws/DOCUMENTACAO.md). Slides e proposta em [faculdade/](faculdade).
+
 ## Arquitetura
 
 ```
@@ -34,8 +36,8 @@ EventBridge (a cada 15 min) ──> Lambda ucl-scheduled ──> RDS (limpezas e
 | `aws/schema.pg.sql`, `compat.pg.sql`, `triggers.pg.sql`, `runtime.pg.sql` | Esquema PostgreSQL, funções de compatibilidade, gatilhos, tabelas do servidor |
 | `aws/deploy/` | Nginx, systemd e scripts de instalação e atualização da EC2 |
 | `aws/scripts/` | Geradores (esquema, pacotes) e testes ao vivo (`live-check.mjs`) |
-| `docs-aws/PLANO.md` | Plano, decisões, custos, registro da implantação e resultados dos testes |
-| `docs-aws/slides/` | Slides da apresentação |
+| `docs/aws/DOCUMENTACAO.md` | Documentação do projeto: arquitetura, transição, requisitos, custo e operação |
+| `faculdade/` | Proposta e slides da apresentação |
 
 ## Comandos
 

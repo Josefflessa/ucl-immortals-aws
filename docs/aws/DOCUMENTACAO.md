@@ -2,7 +2,7 @@
 
 Equipe: José Ferreira Lessa (553886), Matheus Rocha Gomes da Silva (553496) e Francisco Vinicius Castro Silveira (553889), Engenharia de Computação, turma 01A. Disciplina DAD2026, Partes 2 e 3.
 
-Este documento explica o que o projeto é, como ele funciona na AWS, como o jogo foi levado da plataforma original para a nuvem, o que foi preciso adaptar e se tudo o que o enunciado pede está atendido. O `PLANO.md` guarda o diário técnico, com datas e detalhes de cada etapa. Aqui a ideia é ter uma leitura corrida, que dê para seguir do começo ao fim.
+Este documento explica o que o projeto é, como ele funciona na AWS, como o jogo foi levado da plataforma original para a nuvem, o que foi preciso adaptar e se tudo o que o enunciado pede está atendido.
 
 ## 1. O que é o projeto
 
@@ -121,7 +121,7 @@ O site compilado vai para a EC2 e as imagens para o S3 (`aws s3 sync`). Um `inst
 
 ### 5.5 A atualização de conteúdo (05/12/2026)
 
-A cópia AWS tinha sido feita em 15/11/2026. O jogo original seguiu evoluindo (álbum, amuletos, Panteão, competições personalizadas, rivalidade) e a cópia ficou para trás. A atualização foi um merge do repositório original numa branch separada, com cinco conflitos resolvidos mantendo o código novo do jogo e reaplicando a camada AWS por cima. Depois vieram o executor de migrações, os ajustes de compatibilidade que os testes e a bateria ao vivo foram revelando, um snapshot manual do RDS antes de mexer (`ucl-immortals-pre-atualizacao-2026-12-05`) e o deploy. O `PLANO.md`, seção 11, lista os ajustes um a um.
+A cópia AWS tinha sido feita em 15/11/2026. O jogo original seguiu evoluindo (álbum, amuletos, Panteão, competições personalizadas, rivalidade) e a cópia ficou para trás. A atualização foi um merge do repositório original numa branch separada, com cinco conflitos resolvidos mantendo o código novo do jogo e reaplicando a camada AWS por cima. Depois vieram o executor de migrações, os ajustes de compatibilidade que os testes e a bateria ao vivo foram revelando, um snapshot manual do RDS antes de mexer (`ucl-immortals-pre-atualizacao-2026-12-05`) e o deploy. Na atualização de 07/12/2026 entraram mais 567 commits do jogo original (leilão online, modo personalizado, Time dos Sonhos, X1, Mercado, Álbum com páginas) e duas migrações novas, aplicadas pelo executor no start do servidor. O merge foi feito com `git merge-recursive 4c72320d -- HEAD upstream/master`, gravado como commit de um pai só. Na próxima atualização, use como base o último commit do jogo incorporado, hoje `42135ffb`.
 
 ### 5.6 Revisão das Lambdas (06/12/2026)
 
@@ -146,7 +146,7 @@ Uma observação honesta sobre o item 2: as imagens chegam ao bucket por `aws s3
 
 O enunciado da apresentação pede (1) slides com a descrição da aplicação e do público, as tecnologias e bibliotecas, a arquitetura e o uso da nuvem e as lições aprendidas, e (2) a demonstração do sistema em execução.
 
-Os 12 slides em `docs-aws/slides/UCL-Immortals-AWS.pptx` seguem a ordem do enunciado: aplicação e público (slides 2 e 3), tecnologias e bibliotecas (4), arquitetura e uso da nuvem (5 a 7), um slide para cada requisito da Parte 2 (8 a 10), a adaptação do banco (11) e o roteiro da demonstração (12). Cada slide tem notas de apoio para a fala. Os slides foram refeitos em 07/12/2026. As lições aprendidas estão na seção 10 deste documento e não têm slide próprio.
+Os 12 slides em `faculdade/UCL-Immortals-AWS.pptx` seguem a ordem do enunciado: aplicação e público (slides 2 e 3), tecnologias e bibliotecas (4), arquitetura e uso da nuvem (5 a 7), um slide para cada requisito da Parte 2 (8 a 10), a adaptação do banco (11) e o roteiro da demonstração (12). Cada slide tem notas de apoio para a fala. Os slides foram refeitos em 07/12/2026. As lições aprendidas estão na seção 10 deste documento e não têm slide próprio.
 
 ## 7. Segurança, custo e operação
 

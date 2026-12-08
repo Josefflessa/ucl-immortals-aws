@@ -14,8 +14,6 @@
     "generate:vapid": "node scripts/generate-vapid-keys.mjs",
     "check": "tsc --noEmit",
     "catalog": "tsx scripts/catalog.ts",
-    "agent:sync-skills": "node scripts/sync-agent-skills.mjs --write",
-    "agent:check-skills": "node scripts/sync-agent-skills.mjs --check",
     "test": "vitest run",
     "test:watch": "vitest",
     "format": "prettier --write .",
