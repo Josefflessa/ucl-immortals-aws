@@ -146,7 +146,7 @@ Uma observação honesta sobre o item 2: as imagens chegam ao bucket por `aws s3
 
 O enunciado da apresentação pede (1) slides com a descrição da aplicação e do público, as tecnologias e bibliotecas, a arquitetura e o uso da nuvem e as lições aprendidas, e (2) a demonstração do sistema em execução.
 
-Os 13 slides em `docs-aws/slides/UCL-Immortals-AWS.pptx` seguem a ordem do enunciado: aplicação e público (slides 2 e 3), tecnologias e bibliotecas (4), arquitetura e uso da nuvem (5 a 7), um slide para cada requisito da Parte 2 (8 a 10), a adaptação do banco (11), lições aprendidas (12) e o roteiro da demonstração (13). Cada slide tem notas de apoio para a fala. Os slides foram refeitos em 07/12/2026.
+Os 12 slides em `docs-aws/slides/UCL-Immortals-AWS.pptx` seguem a ordem do enunciado: aplicação e público (slides 2 e 3), tecnologias e bibliotecas (4), arquitetura e uso da nuvem (5 a 7), um slide para cada requisito da Parte 2 (8 a 10), a adaptação do banco (11) e o roteiro da demonstração (12). Cada slide tem notas de apoio para a fala. Os slides foram refeitos em 07/12/2026. As lições aprendidas estão na seção 10 deste documento e não têm slide próprio.
 
 ## 7. Segurança, custo e operação
 

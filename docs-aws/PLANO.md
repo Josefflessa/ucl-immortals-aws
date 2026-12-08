@@ -275,7 +275,7 @@ Ficam na EC2, de propósito: partidas online (WebSocket e salas em memória exig
 
 **Resultado ao vivo depois da revisão: 48 de 48 verificações OK em 230 s.** A bateria agora confere o cron (regra do EventBridge ativa, alvo correto, invocação sem erro, disparo registrado na métrica do próprio EventBridge) e a foto diária (arquivo do dia no S3, prefixo `backups/` privado, EC2 lendo pelo SDK). Duas rodadas intermediárias falharam por causa do próprio script, não do sistema: um contador de logs do CloudWatch que lia só a primeira página e o jogador automático, que contava como erro uma contratação emergencial recusada por estado já alterado. `ucl-archive` e o prefixo `archive/` foram apagados da AWS.
 
-**Slides.** Refeitos do zero em 07/12/2026 (13 slides, `docs-aws/slides/UCL-Immortals-AWS.pptx`), seguindo as instruções da Parte 3: aplicação e público, tecnologias e bibliotecas, arquitetura e uso da nuvem, um slide por requisito da Parte 2, adaptação do banco, lições aprendidas e roteiro da demonstração. As notas de cada slide têm o texto de apoio para a fala. O gerador dos slides não faz parte do repositório: ajustes são feitos direto no PowerPoint.
+**Slides.** Refeitos do zero em 07/12/2026 (12 slides, `docs-aws/slides/UCL-Immortals-AWS.pptx`): aplicação e público, tecnologias e bibliotecas, arquitetura e uso da nuvem, um slide por requisito da Parte 2, adaptação do banco e roteiro da demonstração. As notas de cada slide têm o texto de apoio para a fala. O gerador dos slides não faz parte do repositório: ajustes são feitos direto no PowerPoint.
 
 
 ### Atualização de conteúdo de 07/12/2026
