@@ -6,7 +6,7 @@ Equipe: José Ferreira Lessa (553886), Matheus Rocha Gomes da Silva (553496) e F
 
 Jogo: https://dvptoerdv0uyu.cloudfront.net (só responde com a EC2 e o RDS ligados)
 
-Documentação completa em [docs/aws/DOCUMENTACAO.md](docs/aws/DOCUMENTACAO.md). Proposta e slides em [faculdade/](faculdade).
+Documentação completa em [docs/aws/DOCUMENTACAO.md](docs/aws/DOCUMENTACAO.md).
 
 ## Arquitetura
 
@@ -36,7 +36,6 @@ EventBridge (a cada 15 min) ──> Lambda ucl-scheduled ──> RDS (limpezas e
 | `lambda/` | Código das duas funções |
 | `aws/` | Esquema PostgreSQL (`schema.pg.sql`, `compat.pg.sql`, `triggers.pg.sql`, `runtime.pg.sql`), migrações em PostgreSQL, scripts de instalação da EC2 (`deploy/`) e scripts de build e teste (`scripts/`) |
 | `docs/aws/` | Documentação do trabalho |
-| `faculdade/` | Proposta e slides |
 
 O resto (`client/`, `shared/`, `migrations/`) é o jogo original.
 

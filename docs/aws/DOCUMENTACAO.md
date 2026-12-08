@@ -144,7 +144,7 @@ No item 2, as imagens chegam ao bucket por `aws s3 sync` (linha de comando) e o 
 
 O enunciado pede (1) slides com a descrição da aplicação e do público, as tecnologias e bibliotecas, a arquitetura e o uso da nuvem e as lições aprendidas, e (2) a demonstração do sistema em execução.
 
-Os 12 slides em `faculdade/UCL-Immortals-AWS.pptx` seguem essa ordem: aplicação e público (2 e 3), tecnologias e bibliotecas (4), arquitetura e uso da nuvem (5 a 7), um slide para cada requisito da Parte 2 (8 a 10), a adaptação do banco (11) e o roteiro da demonstração (12). As lições aprendidas estão na seção 10 deste documento e não têm slide próprio.
+Os slides seguem essa ordem: aplicação e público, tecnologias e bibliotecas, arquitetura e uso da nuvem, um slide para cada requisito da Parte 2 e a adaptação do banco. A demonstração é feita ao vivo.
 
 ## 7. Segurança, custo e operação
 
@@ -198,22 +198,3 @@ A bateria ao vivo achou dois problemas que os testes locais não mostravam: uma 
 - A foto diária tem só totais e serve para demonstrar o uso do S3 pelo SDK, não é backup completo. O backup real do banco é o do RDS (automático, de um dia, mais o snapshot manual de 05/12).
 - Não há domínio próprio, por isso o certificado é o do CloudFront.
 - Ao fim do projeto, apague o que gera custo: RDS, EC2, IP elástico, bucket, Lambdas, regra do EventBridge, endpoint e grupos de segurança. O snapshot do RDS também, se não for mais necessário.
-
-## 10. Lições aprendidas
-
-1. Isolar a plataforma numa camada compensa. Com a Cloudflare atrás de uma interface (banco, salas, armazenamento), as regras do jogo quase não mudaram e atualizar o conteúdo foi um merge, não uma reescrita.
-2. Testar na nuvem de verdade acha o que o teste local não acha. A bateria ao vivo revelou o erro 500 e a falta de memória, e depois serviu para conferir cada correção.
-3. Serverless tem detalhes de configuração que a teoria não mostra: a rede da Lambda dentro da VPC, o endpoint do S3, a permissão de listagem (403 no lugar de 404), o empacotamento do zip e o final de linha dos scripts.
-4. Banco que já existe precisa de um executor de migrações. Criar o esquema uma vez só serve para o primeiro deploy.
-5. Nem tudo deve virar função. As salas em tempo real ficam melhor numa máquina sempre ligada, e as Lambdas ficam com o que é pontual.
-6. Olhar o custo desde o começo mudou decisões: sem NAT, sem balanceador, sem Multi-AZ e EC2 desligada fora dos testes.
-
-## 11. Roteiro da demonstração
-
-1. Ligar a EC2 e o RDS com antecedência e abrir o jogo pelo endereço do CloudFront, mostrando o HTTPS.
-2. Criar uma conta e jogar o começo de uma campanha solo (mostra a API, o banco e as imagens do S3).
-3. No console da AWS, mostrar a EC2, o RDS, o bucket com `assets/`, `deploy/` e `backups/`, as duas Lambdas e a regra do EventBridge.
-4. Abrir `/api/aws/backup/latest` no navegador (a EC2 lendo do S3 pelo SDK) e, no CloudWatch, os logs da `ucl-scheduled`.
-5. Se der tempo, abrir uma sala online com duas abas.
-
-Para ver as conquistas voltando da Lambda sem jogar uma competição inteira, uma conta nova e uma campanha curta bastam.
