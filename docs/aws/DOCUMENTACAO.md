@@ -103,7 +103,7 @@ Reescrever as 340 consultas à mão daria muito trabalho e perderia o sentido, p
 
 ### 5.2 Salas: Durable Objects sem Cloudflare
 
-Não reescrevemos a lógica das salas (fila serial, transações de mensagens, checkpoints, timers). O servidor Node reaproveita o `cloudflare-worker.ts` sem alteração e fornece substitutos para as poucas APIs da Cloudflare que ele usa, em `server/node/cf-shim.ts`: o par de WebSockets, o armazenamento chave-valor do objeto (em memória ou no PostgreSQL), os alarmes e o espaço de nomes que cria uma instância por código de sala. O `server/node/host.ts` sobe o HTTP e o WebSocket, descarta salas ociosas e restaura os alarmes no início.
+Não reescrevemos a lógica das salas (fila serial, transações de mensagens, checkpoints, timers). O servidor Node reaproveita o `cloudflare-worker.ts` (só duas chamadas mudaram: o cron e o fim de competição, que agora usam `server/scheduled.ts` e `server/post-competition.ts`) e fornece substitutos para as poucas APIs da Cloudflare que ele usa, em `server/node/cf-shim.ts`: o par de WebSockets, o armazenamento chave-valor do objeto (em memória ou no PostgreSQL), os alarmes e o espaço de nomes que cria uma instância por código de sala. O `server/node/host.ts` sobe o HTTP e o WebSocket, descarta salas ociosas e restaura os alarmes no início.
 
 ### 5.3 Migrações num banco que já existe
 
